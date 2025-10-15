@@ -173,6 +173,37 @@
                       <p class="text-xs text-gray-600 dark:text-gray-400">Google AI</p>
                     </div>
                   </div>
+
+                  <!-- GLM 分组 -->
+                  <div
+                    class="group relative cursor-pointer overflow-hidden rounded-lg border-2 transition-all duration-200"
+                    :class="[
+                      platformGroup === 'glm'
+                        ? 'border-purple-500 bg-gradient-to-br from-purple-50 to-pink-50 shadow-md dark:from-purple-900/20 dark:to-pink-900/20'
+                        : 'border-gray-200 bg-white hover:border-purple-300 hover:shadow dark:border-gray-700 dark:bg-gray-800 dark:hover:border-purple-600'
+                    ]"
+                    @click="selectPlatformGroup('glm')"
+                  >
+                    <div class="p-3">
+                      <div class="flex items-center justify-between">
+                        <div
+                          class="flex h-8 w-8 items-center justify-center rounded-md bg-gradient-to-br from-purple-500 to-pink-600"
+                        >
+                          <i class="fas fa-robot text-sm text-white"></i>
+                        </div>
+                        <div
+                          v-if="platformGroup === 'glm'"
+                          class="flex h-5 w-5 items-center justify-center rounded-full bg-purple-500"
+                        >
+                          <i class="fas fa-check text-xs text-white"></i>
+                        </div>
+                      </div>
+                      <h4 class="mt-2 text-sm font-semibold text-gray-900 dark:text-gray-100">
+                        GLM
+                      </h4>
+                      <p class="text-xs text-gray-600 dark:text-gray-400">智谱AI</p>
+                    </div>
+                  </div>
                 </div>
 
                 <!-- 子平台选择器 -->
@@ -442,6 +473,35 @@
                         <div
                           v-if="form.platform === 'gemini'"
                           class="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-blue-500"
+                        >
+                          <i class="fas fa-check text-xs text-white"></i>
+                        </div>
+                      </label>
+                    </template>
+
+                    <!-- GLM 子选项 -->
+                    <template v-if="platformGroup === 'glm'">
+                      <label
+                        class="group relative flex cursor-pointer items-center rounded-md border p-2 transition-all"
+                        :class="[
+                          form.platform === 'glm'
+                            ? 'border-purple-500 bg-purple-50 dark:border-purple-400 dark:bg-purple-900/30'
+                            : 'border-gray-300 bg-white hover:border-purple-400 hover:bg-purple-50/50 dark:border-gray-600 dark:bg-gray-700 dark:hover:border-purple-500 dark:hover:bg-purple-900/20'
+                        ]"
+                      >
+                        <input v-model="form.platform" class="sr-only" type="radio" value="glm" />
+                        <div class="flex items-center gap-2">
+                          <i class="fas fa-robot text-sm text-purple-600 dark:text-purple-400"></i>
+                          <div>
+                            <span class="block text-xs font-medium text-gray-900 dark:text-gray-100"
+                              >GLM API</span
+                            >
+                            <span class="text-xs text-gray-500 dark:text-gray-400">智谱AI</span>
+                          </div>
+                        </div>
+                        <div
+                          v-if="form.platform === 'glm'"
+                          class="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-purple-500"
                         >
                           <i class="fas fa-check text-xs text-white"></i>
                         </div>
@@ -2961,6 +3021,9 @@ const selectPlatformGroup = (group) => {
     form.value.platform = 'openai'
   } else if (group === 'gemini') {
     form.value.platform = 'gemini'
+  } else if (group === 'glm') {
+    form.value.platform = 'glm'
+    form.value.addType = 'manual' // GLM 使用手动输入 API Key
   }
 }
 
@@ -3318,6 +3381,12 @@ const createAccount = async () => {
         errors.value.accessToken = '请填写 Access Token'
         hasError = true
       }
+    } else if (form.value.platform === 'glm') {
+      // GLM 平台需要 API Key
+      if (!form.value.apiKey || form.value.apiKey.trim() === '') {
+        errors.value.apiKey = '请填写智谱AI的API Key'
+        hasError = true
+      }
     }
     // Claude Console、CCR、OpenAI-Responses 等其他平台不需要 Token 验证
   }
@@ -3487,6 +3556,15 @@ const createAccount = async () => {
       data.priority = form.value.priority || 50
       data.isActive = form.value.isActive !== false
       data.schedulable = form.value.schedulable !== false
+    } else if (form.value.platform === 'glm') {
+      // GLM (智谱AI) 账户特定数据
+      data.apiKey = form.value.apiKey
+      data.priority = form.value.priority || 50
+      data.supportedModels = Array.isArray(form.value.supportedModels)
+        ? form.value.supportedModels
+        : ['glm-4.5', 'glm-4.5-air', 'glm-4-flash']
+      data.isActive = form.value.isActive !== false
+      data.schedulable = form.value.schedulable !== false
     }
 
     let result
@@ -3505,6 +3583,8 @@ const createAccount = async () => {
       result = await accountsStore.createAzureOpenAIAccount(data)
     } else if (form.value.platform === 'gemini') {
       result = await accountsStore.createGeminiAccount(data)
+    } else if (form.value.platform === 'glm') {
+      result = await accountsStore.createGLMAccount(data)
     } else {
       throw new Error(`不支持的平台: ${form.value.platform}`)
     }

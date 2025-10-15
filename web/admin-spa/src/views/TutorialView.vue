@@ -31,7 +31,6 @@
         </button>
       </div>
     </div>
-
     <!-- Windows 教程 -->
     <div v-if="activeTutorialSystem === 'windows'" class="tutorial-content">
       <!-- 第一步：安装 Node.js -->

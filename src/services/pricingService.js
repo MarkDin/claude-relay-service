@@ -67,6 +67,59 @@ class PricingService {
       }
       // 未来可以添加更多 1M 模型的价格
     }
+
+    // 硬编码的 GLM (智谱AI) 模型价格（美元/token）
+    // 官方定价：https://open.bigmodel.cn/pricing
+    // 汇率参考：1 CNY = 0.14 USD
+    this.glmPricing = {
+      // GLM-4.5 系列 (新一代旗舰模型，128K上下文)
+      'glm-4.5': {
+        input: 0.00000042, // ¥3/MTok = $0.42/MTok (中等长度输入)
+        output: 0.00000196 // ¥14/MTok = $1.96/MTok (中等长度输出)
+      },
+      'glm-4.5-air': {
+        input: 0.00000011, // ¥0.8/MTok = $0.11/MTok
+        output: 0.00000084 // ¥6/MTok = $0.84/MTok (中等长度输出)
+      },
+      'glm-4.5-airx': {
+        input: 0.00000168, // ¥12/MTok = $1.68/MTok
+        output: 0.00000448 // ¥32/MTok = $4.48/MTok
+      },
+      'glm-4.5-flash': {
+        input: 0, // Free
+        output: 0 // Free
+      },
+
+      // GLM-4 系列 (第四代基础模型)
+      'glm-4': {
+        input: 0.000014, // ¥100/MTok = $14/MTok
+        output: 0.000014 // ¥100/MTok = $14/MTok
+      },
+      'glm-4-plus': {
+        input: 0.0000007, // ¥5/MTok = $0.70/MTok
+        output: 0.0000007 // ¥5/MTok = $0.70/MTok
+      },
+      'glm-4-air': {
+        input: 0.00000007, // ¥0.5/MTok = $0.07/MTok
+        output: 0.00000007 // ¥0.5/MTok = $0.07/MTok
+      },
+      'glm-4-airx': {
+        input: 0.0000014, // ¥10/MTok = $1.40/MTok
+        output: 0.0000014 // ¥10/MTok = $1.40/MTok
+      },
+      'glm-4-flash': {
+        input: 0, // Free
+        output: 0 // Free
+      },
+      'glm-4-flashx': {
+        input: 0.000000014, // ¥0.1/MTok = $0.014/MTok
+        output: 0.000000014 // ¥0.1/MTok = $0.014/MTok
+      },
+      'glm-4-long': {
+        input: 0.00000014, // ¥1/MTok = $0.14/MTok (1M上下文)
+        output: 0.00000014 // ¥1/MTok = $0.14/MTok
+      }
+    }
   }
 
   // 初始化价格服务
@@ -255,7 +308,23 @@ class PricingService {
 
   // 获取模型价格信息
   getModelPricing(modelName) {
-    if (!this.pricingData || !modelName) {
+    if (!modelName) {
+      return null
+    }
+
+    // 优先检查 GLM 模型（使用硬编码价格）
+    if (modelName.toLowerCase().startsWith('glm-')) {
+      const normalizedGlmModel = modelName.toLowerCase()
+      if (this.glmPricing[normalizedGlmModel]) {
+        logger.debug(`💰 Found GLM pricing for ${modelName}`)
+        return {
+          input_cost_per_token: this.glmPricing[normalizedGlmModel].input,
+          output_cost_per_token: this.glmPricing[normalizedGlmModel].output
+        }
+      }
+    }
+
+    if (!this.pricingData) {
       return null
     }
 

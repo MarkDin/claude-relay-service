@@ -273,6 +273,27 @@ export const useAccountsStore = defineStore('accounts', () => {
     }
   }
 
+  // 创建GLM账户
+  const createGLMAccount = async (data) => {
+    loading.value = true
+    error.value = null
+    try {
+      const response = await apiClient.post('/admin/glm-accounts', data)
+      if (response.success) {
+        // 刷新GLM账户列表（如果存在的话）
+        // await fetchGLMAccounts()
+        return response.data
+      } else {
+        throw new Error(response.message || '创建GLM账户失败')
+      }
+    } catch (err) {
+      error.value = err.message
+      throw err
+    } finally {
+      loading.value = false
+    }
+  }
+
   // 创建Azure OpenAI账户
   const createAzureOpenAIAccount = async (data) => {
     loading.value = true
@@ -761,6 +782,7 @@ export const useAccountsStore = defineStore('accounts', () => {
     createClaudeConsoleAccount,
     createBedrockAccount,
     createGeminiAccount,
+    createGLMAccount,
     createOpenAIAccount,
     createAzureOpenAIAccount,
     createOpenAIResponsesAccount,

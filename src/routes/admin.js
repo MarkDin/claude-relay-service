@@ -5,6 +5,7 @@ const claudeConsoleAccountService = require('../services/claudeConsoleAccountSer
 const bedrockAccountService = require('../services/bedrockAccountService')
 const ccrAccountService = require('../services/ccrAccountService')
 const geminiAccountService = require('../services/geminiAccountService')
+const glmAccountService = require('../services/glmAccountService')
 const openaiAccountService = require('../services/openaiAccountService')
 const openaiResponsesAccountService = require('../services/openaiResponsesAccountService')
 const azureOpenaiAccountService = require('../services/azureOpenaiAccountService')
@@ -3991,6 +3992,199 @@ router.put(
     }
   }
 )
+
+// 🎯 GLM 账户管理
+
+// 获取所有 GLM 账户
+router.get('/glm-accounts', authenticateAdmin, async (req, res) => {
+  try {
+    const { platform, groupId } = req.query
+    let accounts = await glmAccountService.getAllAccounts()
+
+    // 根据查询参数进行筛选
+    if (platform) {
+      accounts = accounts.filter((account) => account.platform === platform)
+    }
+
+    if (groupId) {
+      const group = await accountGroupService.getGroup(groupId)
+      if (group && group.accounts) {
+        const groupAccountIds = group.accounts.map((acc) => acc.accountId)
+        accounts = accounts.filter((account) => groupAccountIds.includes(account.id))
+      }
+    }
+
+    // 添加分组信息
+    const groups = await accountGroupService.getAllGroups()
+    accounts = accounts.map((account) => {
+      const accountGroups = groups
+        .filter((group) =>
+          group.accounts.some(
+            (acc) => acc.accountId === account.id && acc.platform === 'glm'
+          )
+        )
+        .map((group) => ({
+          id: group.id,
+          name: group.name
+        }))
+
+      return {
+        ...account,
+        groups: accountGroups
+      }
+    })
+
+    return res.json({
+      success: true,
+      data: accounts,
+      count: accounts.length
+    })
+  } catch (error) {
+    logger.error('❌ Failed to get GLM accounts:', error)
+    return res.status(500).json({ error: 'Failed to get accounts', message: error.message })
+  }
+})
+
+// 创建新的 GLM 账户
+router.post('/glm-accounts', authenticateAdmin, async (req, res) => {
+  try {
+    const accountData = req.body
+
+    // 输入验证
+    if (!accountData.name) {
+      return res.status(400).json({ error: 'Account name is required' })
+    }
+
+    if (!accountData.apiKey) {
+      return res.status(400).json({ error: 'API Key is required' })
+    }
+
+    // 创建账户
+    const newAccount = await glmAccountService.createAccount(accountData)
+
+    logger.success(`✅ Admin created new GLM account: ${newAccount.name} (${newAccount.id})`)
+
+    return res.json({
+      success: true,
+      data: newAccount,
+      message: 'GLM account created successfully'
+    })
+  } catch (error) {
+    logger.error('❌ Failed to create GLM account:', error)
+    return res.status(500).json({ error: 'Failed to create account', message: error.message })
+  }
+})
+
+// 更新 GLM 账户
+router.put('/glm-accounts/:accountId', authenticateAdmin, async (req, res) => {
+  try {
+    const { accountId } = req.params
+    const updates = req.body
+
+    // 验证 accountType 的有效性
+    if (updates.accountType && !['shared', 'dedicated', 'group'].includes(updates.accountType)) {
+      return res.status(400).json({ error: 'Invalid accountType. Must be shared, dedicated, or group' })
+    }
+
+    const updatedAccount = await glmAccountService.updateAccount(accountId, updates)
+
+    if (!updatedAccount) {
+      return res.status(404).json({ error: 'Account not found' })
+    }
+
+    logger.success(`✅ Admin updated GLM account: ${accountId}`)
+
+    return res.json({
+      success: true,
+      data: updatedAccount,
+      message: 'Account updated successfully'
+    })
+  } catch (error) {
+    logger.error('❌ Failed to update GLM account:', error)
+    return res.status(500).json({ error: 'Failed to update account', message: error.message })
+  }
+})
+
+// 删除 GLM 账户
+router.delete('/glm-accounts/:accountId', authenticateAdmin, async (req, res) => {
+  try {
+    const { accountId } = req.params
+
+    // 自动解绑所有绑定的 API Keys
+    const unboundCount = await apiKeyService.unbindAccountFromAllKeys(accountId, 'glm')
+    if (unboundCount > 0) {
+      logger.info(`🔓 Unbound ${unboundCount} API Keys from GLM account ${accountId}`)
+    }
+
+    await glmAccountService.deleteAccount(accountId)
+
+    logger.success(`✅ Admin deleted GLM account: ${accountId}`)
+
+    return res.json({
+      success: true,
+      message: 'Account deleted successfully',
+      unboundKeys: unboundCount
+    })
+  } catch (error) {
+    logger.error('❌ Failed to delete GLM account:', error)
+    return res.status(500).json({ error: 'Failed to delete account', message: error.message })
+  }
+})
+
+// 测试 GLM 账户连接
+router.post('/glm-accounts/:accountId/test', authenticateAdmin, async (req, res) => {
+  try {
+    const { accountId } = req.params
+
+    const result = await glmAccountService.testAccount(accountId)
+
+    if (result.success) {
+      return res.json({
+        success: true,
+        message: result.message
+      })
+    } else {
+      return res.status(400).json({
+        success: false,
+        error: result.error
+      })
+    }
+  } catch (error) {
+    logger.error('❌ Failed to test GLM account:', error)
+    return res.status(500).json({ error: 'Failed to test account', message: error.message })
+  }
+})
+
+// 切换 GLM 账户调度状态
+router.put('/glm-accounts/:accountId/toggle-schedulable', authenticateAdmin, async (req, res) => {
+  try {
+    const { accountId } = req.params
+
+    const account = await glmAccountService.getAccount(accountId)
+    if (!account) {
+      return res.status(404).json({ error: 'Account not found' })
+    }
+
+    const currentSchedulable = account.schedulable === 'true' || account.schedulable === true
+    const newSchedulable = !currentSchedulable
+
+    await glmAccountService.updateAccount(accountId, {
+      schedulable: newSchedulable
+    })
+
+    const updatedAccount = await glmAccountService.getAccount(accountId)
+    const actualSchedulable = updatedAccount.schedulable === 'true' || updatedAccount.schedulable === true
+
+    logger.success(
+      `🔄 Admin toggled GLM account schedulable status: ${accountId} -> ${actualSchedulable ? 'schedulable' : 'not schedulable'}`
+    )
+
+    return res.json({ success: true, schedulable: actualSchedulable })
+  } catch (error) {
+    logger.error('❌ Failed to toggle GLM account schedulable status:', error)
+    return res.status(500).json({ error: 'Failed to toggle schedulable status', message: error.message })
+  }
+})
 
 // 📊 账户使用统计
 

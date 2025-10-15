@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 项目概述
 
-Claude Relay Service 是一个功能完整的 AI API 中转服务，支持 Claude 和 Gemini 双平台。提供多账户管理、API Key 认证、代理配置和现代化 Web 管理界面。该服务作为客户端（如 SillyTavern、Claude Code、Gemini CLI）与 AI API 之间的中间件，提供认证、限流、监控等功能。
+Claude Relay Service 是一个功能完整的 AI API 中转服务，支持 Claude、Gemini 和 GLM（智谱AI）多平台。提供多账户管理、API Key 认证、代理配置和现代化 Web 管理界面。该服务作为客户端（如 SillyTavern、Claude Code、Gemini CLI）与 AI API 之间的中间件，提供认证、限流、监控等功能。
 
 ## 核心架构
 
@@ -22,8 +22,15 @@ Claude Relay Service 是一个功能完整的 AI API 中转服务，支持 Claud
 - **claudeRelayService.js**: 核心代理服务，处理请求转发和流式响应
 - **claudeAccountService.js**: Claude账户管理，OAuth token刷新和账户选择
 - **geminiAccountService.js**: Gemini账户管理，Google OAuth token刷新和账户选择
+- **glmAccountService.js**: GLM账户管理，API Key认证和账户配置
 - **apiKeyService.js**: API Key管理，验证、限流和使用统计
 - **oauthHelper.js**: OAuth工具，PKCE流程实现和代理支持
+- **unifiedClaudeScheduler.js**: 统一的Claude账户调度器，支持专属绑定、粘性会话、优先级调度
+- **unifiedGeminiScheduler.js**: 统一的Gemini账户调度器
+- **unifiedGLMScheduler.js**: 统一的GLM账户调度器
+- **unifiedOpenAIScheduler.js**: 统一的OpenAI账户调度器
+- **sessionHelper.js**: 会话管理工具，生成会话哈希实现粘性会话
+- **clientValidator.js**: 客户端验证器，支持User-Agent匹配和客户端限制
 
 ### 认证和代理流程
 
@@ -42,6 +49,32 @@ Claude Relay Service 是一个功能完整的 AI API 中转服务，支持 Claud
 - **代理支持**: OAuth授权和token交换全程支持代理配置
 - **安全存储**: claudeAiOauth数据加密存储，包含accessToken、refreshToken、scopes
 
+### 账户调度策略
+
+- **专属账户绑定**: API Key可以绑定到特定的Claude/Gemini/OpenAI账户
+- **粘性会话**: 基于会话哈希的账户绑定，同一对话使用同一账户
+- **优先级调度**: 支持账户优先级设置（1-100，数字越小优先级越高）
+- **智能选择**: 自动选择可用、未超额、状态正常的账户
+- **账户类型**: 支持shared（共享）、dedicated（专属）、group（分组）三种类型
+
+### 客户端验证系统
+
+- **User-Agent匹配**: 通过User-Agent识别客户端类型
+- **支持的客户端**: ClaudeCode（claude-cli）、GeminiCLI、CodexCLI
+- **自定义验证器**: 每个客户端类型有独立的验证器（claudeCodeValidator.js等）
+- **灵活配置**: API Key可以限制只允许特定客户端访问
+- **日志记录**: 详细记录客户端验证成功/失败信息
+
+### 多平台支持
+
+- **Claude账户**: 支持Claude Code OAuth账户（claude平台）
+- **Gemini账户**: 支持Google OAuth账户（gemini平台）
+- **GLM账户**: 支持智谱AI API Key账户（glm平台）
+- **OpenAI账户**: 支持OpenAI API Key账户（openai平台）
+- **Azure OpenAI**: 支持Azure OpenAI服务（azure-openai平台）
+- **AWS Bedrock**: 支持AWS Bedrock Claude服务（bedrock平台）
+- **Claude Console**: 支持Claude Console账户（claude-console平台）
+
 ## 常用命令
 
 ### 基本开发命令
@@ -57,6 +90,12 @@ npm run dev                   # 开发模式（热重载）
 npm start                     # 生产模式
 npm test                      # 运行测试
 npm run lint                  # 代码检查
+npm run format                # 格式化代码（Prettier）
+
+# 前端开发
+npm run install:web           # 安装前端依赖
+npm run build:web             # 构建前端生产版本
+cd web/admin-spa && npm run dev  # 前端开发模式
 
 # Docker部署
 docker-compose up -d          # 推荐方式
@@ -105,8 +144,10 @@ npm run setup  # 自动生成密钥并创建管理员账户
 
 ### API转发端点
 
-- `POST /api/v1/messages` - 主要消息处理端点（支持流式）
+- `POST /api/v1/messages` - Claude主要消息处理端点（支持流式）
+- `POST /glm/v1/chat/completions` - GLM聊天完成端点（OpenAI兼容格式）
 - `GET /api/v1/models` - 模型列表（兼容性）
+- `GET /glm/v1/models` - GLM模型列表
 - `GET /api/v1/usage` - 使用统计查询
 - `GET /api/v1/key-info` - API Key信息
 
@@ -115,6 +156,15 @@ npm run setup  # 自动生成密钥并创建管理员账户
 - `POST /admin/claude-accounts/generate-auth-url` - 生成OAuth授权URL（含代理）
 - `POST /admin/claude-accounts/exchange-code` - 交换authorization code
 - `POST /admin/claude-accounts` - 创建OAuth账户
+
+### GLM管理端点
+
+- `GET /admin/glm-accounts` - 获取所有GLM账户列表
+- `POST /admin/glm-accounts` - 创建新的GLM账户
+- `PUT /admin/glm-accounts/:accountId` - 更新GLM账户信息
+- `DELETE /admin/glm-accounts/:accountId` - 删除GLM账户
+- `POST /admin/glm-accounts/:accountId/test` - 测试GLM账户连接
+- `PUT /admin/glm-accounts/:accountId/toggle-schedulable` - 切换账户可调度状态
 
 ### 系统端点
 
@@ -135,6 +185,14 @@ npm run setup  # 自动生成密钥并创建管理员账户
 1. **刷新失败**: 确保 refresh_token 有效且未过期
 2. **错误日志**: 查看 `logs/token-refresh-error.log` 获取详细错误信息
 3. **测试脚本**: 运行 `node scripts/test-gemini-refresh.js` 测试 token 刷新
+
+### GLM集成问题
+
+1. **API Key无效**: 检查智谱AI开放平台（https://open.bigmodel.cn）的API Key是否正确
+2. **模型不支持**: 确认账户支持的模型列表，主要模型包括glm-4.5、glm-4.5-air、glm-4-flash等
+3. **测试连接**: 使用Web界面的"测试连接"功能或运行 `node scripts/test-glm.js`
+4. **代理配置**: GLM账户支持独立代理配置，确保代理设置正确
+5. **定价计算**: GLM模型价格已硬编码到pricingService，使用中国人民币转美元汇率（1 CNY = 0.14 USD）
 
 ### 常见开发问题
 
@@ -158,7 +216,15 @@ npm run setup  # 自动生成密钥并创建管理员账户
 - 后端代码（src/）：运行 `npx prettier --write <file>` 格式化
 - 前端代码（web/admin-spa/）：已安装 `prettier-plugin-tailwindcss`，运行 `npx prettier --write <file>` 格式化
 - 提交前检查格式：`npx prettier --check <file>`
-- 格式化所有文件：`npm run format`（如果配置了此脚本）
+- 格式化所有文件：`npm run format`
+
+**Prettier配置规则**（.prettierrc）:
+- 不使用分号（semi: false）
+- 单引号（singleQuote: true）
+- 每行最大100字符（printWidth: 100）
+- 2空格缩进（tabWidth: 2）
+- 不使用尾随逗号（trailingComma: none）
+- 箭头函数总是使用括号（arrowParens: always）
 
 ### 前端开发特殊要求
 
@@ -222,6 +288,11 @@ npm run setup  # 自动生成密钥并创建管理员账户
 - **多维度统计**: 支持按时间、模型、用户的实时使用统计
 - **异步处理**: 非阻塞的统计记录和日志写入
 - **原子操作**: Redis 管道操作确保数据一致性
+- **LRU缓存**: 使用LRU缓存优化解密操作（lruCache.js）
+  - 解密结果缓存：减少95%+的CPU占用
+  - 加密密钥缓存：避免重复的scryptSync计算
+  - 自动清理：定期清理过期缓存条目
+  - 统计监控：支持命中率统计和性能分析
 
 ### 安全和容错机制
 
@@ -237,10 +308,17 @@ npm run setup  # 自动生成密钥并创建管理员账户
 
 - **API Keys**: `api_key:{id}` (详细信息) + `api_key_hash:{hash}` (快速查找)
 - **Claude 账户**: `claude_account:{id}` (加密的 OAuth 数据)
+- **Gemini 账户**: `gemini_account:{id}` (加密的 OAuth 数据)
+- **GLM 账户**: `glm:account:{id}` (加密的 API Key 数据)
+- **OpenAI 账户**: `openai_account:{id}` (加密的 API Key)
 - **管理员**: `admin:{id}` + `admin_username:{username}` (用户名映射)
 - **会话**: `session:{token}` (JWT 会话管理)
 - **使用统计**: `usage:daily:{date}:{key}:{model}` (多维度统计)
 - **系统信息**: `system_info` (系统状态缓存)
+- **会话映射**: `session_account_mapping:{hash}` (粘性会话账户绑定)
+- **GLM会话映射**: `unified_glm_session_mapping:{hash}` (GLM粘性会话)
+- **并发控制**: `concurrency:{keyId}` (API Key并发限制)
+- **速率限制**: `ratelimit:{keyId}:{window}` (速率限制计数器)
 
 ### 流式响应处理
 
@@ -248,6 +326,15 @@ npm run setup  # 自动生成密钥并创建管理员账户
 - 自动从流中解析 usage 数据并记录
 - 客户端断开时通过 AbortController 清理资源
 - 错误时发送适当的 SSE 错误事件
+- 支持 gzip 压缩传输，自动解压缩响应数据
+
+### 会话管理（粘性会话）
+
+- **会话哈希生成**: 基于对话内容生成唯一会话标识（sessionHelper.js）
+- **账户绑定**: 同一会话的所有请求使用相同账户
+- **自动清理**: 会话映射支持TTL，过期自动清理
+- **跨请求保持**: 确保对话上下文的连续性和一致性
+- **优先级**: 粘性会话优先级高于普通账户选择策略
 
 ### CLI 工具使用示例
 
@@ -266,6 +353,18 @@ npm run cli accounts refresh <accountId>
 npm run cli admin create -- --username admin2
 npm run cli admin reset-password -- --username admin
 ```
+
+### 工具脚本
+
+项目提供多个实用脚本（scripts/目录）：
+
+- **setup.js**: 初始化配置和管理员账户
+- **manage.js**: 服务进程管理（启动、停止、状态查看）
+- **test-gemini-refresh.js**: 测试Gemini token刷新功能
+- **test-pricing-fallback.js**: 测试价格降级机制
+- **data-transfer-enhanced.js**: 数据导入导出工具（支持加密）
+- **migrate-apikey-expiry.js**: API Key过期时间迁移脚本
+- **update-model-pricing.js**: 更新模型价格数据
 
 # important-instruction-reminders
 

@@ -1091,6 +1091,34 @@ class RedisClient {
     return accounts
   }
 
+  // 🤖 GLM (智谱AI) 账户管理
+  async setGLMAccount(accountId, accountData) {
+    const key = `glm:account:${accountId}`
+    await this.client.hset(key, accountData)
+  }
+
+  async getGLMAccount(accountId) {
+    const key = `glm:account:${accountId}`
+    return await this.client.hgetall(key)
+  }
+
+  async deleteGLMAccount(accountId) {
+    const key = `glm:account:${accountId}`
+    return await this.client.del(key)
+  }
+
+  async getAllGLMAccounts() {
+    const keys = await this.client.keys('glm:account:*')
+    const accounts = []
+    for (const key of keys) {
+      const accountData = await this.client.hgetall(key)
+      if (accountData && Object.keys(accountData).length > 0) {
+        accounts.push({ id: key.replace('glm:account:', ''), ...accountData })
+      }
+    }
+    return accounts
+  }
+
   // 🔐 会话管理（用于管理员登录等）
   async setSession(sessionId, sessionData, ttl = 86400) {
     const key = `session:${sessionId}`

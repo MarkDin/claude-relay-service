@@ -69,6 +69,16 @@ const config = {
     enablePromptCaching: process.env.DISABLE_PROMPT_CACHING !== '1'
   },
 
+  // 🤖 GLM (智谱AI) API配置
+  glm: {
+    apiUrl: process.env.GLM_API_URL || 'https://open.bigmodel.cn/api/paas/v4',
+    timeout: parseInt(process.env.GLM_TIMEOUT) || 60000,
+    defaultModel: process.env.GLM_DEFAULT_MODEL || 'glm-4.5',
+    supportedModels: process.env.GLM_SUPPORTED_MODELS
+      ? process.env.GLM_SUPPORTED_MODELS.split(',')
+      : ['glm-4.5', 'glm-4.5-air', 'glm-4-long', 'glm-4-flash', 'glm-4']
+  },
+
   // 🌐 代理配置
   proxy: {
     timeout: parseInt(process.env.DEFAULT_PROXY_TIMEOUT) || 600000, // 10分钟
